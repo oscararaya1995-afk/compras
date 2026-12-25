@@ -171,4 +171,56 @@ finally{if(w)await w.terminate().catch(()=>{});}
 });});
 $('form').addEventListener('submit',()=>{++tagSeq;ocrNote.textContent='';ocrDetails.open=false;});
 
+const planStyle=document.createElement('style');
+planStyle.textContent='.plan-row{display:flex;align-items:center;gap:10px;margin:8px 0}.plan-row label{display:flex;align-items:center;gap:8px;flex:1;margin:0}.plan-row input{width:auto;margin:0}.plan-row.done span{text-decoration:line-through;color:#66746d}';
+document.head.append(planStyle);
+const planBox=document.createElement('section');planBox.className='card';
+planBox.innerHTML='<h2>Lista para el supermercado</h2><p class="muted">Anota lo que necesitas. Al agregar un producto con el mismo nombre se marcará como comprado.</p><label for="planName">Producto pendiente</label><input id="planName" maxlength="120" placeholder="Ej.: Leche"><button type="button" id="planAdd">Añadir a la lista</button><div id="planList"></div>';
+$('form').before(planBox);
+const planLinkBox=document.createElement('div');
+planLinkBox.innerHTML='<label for="planLink">Vincular con un pendiente (opcional)</label><select id="planLink"></select><p class="muted">Si el nombre es distinto, elige el producto de tu lista.</p>';
+$('add').before(planLinkBox);
+const planKey=s=>s.trim().toLocaleLowerCase('es').replace(/\s+/g,' ');
+function planData(){
+if(d.plan===undefined)d.plan=[];
+return Array.isArray(d.plan)&&d.plan.length<=500&&d.plan.every(x=>x&&typeof x.n==='string'&&x.n.trim()&&x.n.length<=120&&typeof x.done==='boolean')?d.plan:null;
+}
+function drawPlan(){
+const p=planData(),list=$('planList'),sel=$('planLink');
+list.replaceChildren();sel.replaceChildren(new Option('Automático por nombre',''));
+if(!p){list.textContent='No se pudo leer la lista de esta copia.';return;}
+for(const done of [false,true]){
+const h=document.createElement('h3');h.textContent=(done?'Comprados':'Pendientes')+' ('+p.filter(x=>x.done===done).length+')';list.append(h);
+p.forEach((x,i)=>{
+if(x.done!==done)return;
+const row=document.createElement('div');row.className='plan-row'+(done?' done':'');
+row.innerHTML='<label><input type="checkbox"><span></span></label><button type="button" class="ghost">Quitar</button>';
+const c=row.querySelector('input');c.checked=x.done;row.querySelector('span').textContent=x.n;
+c.onchange=()=>{x.done=c.checked;save();drawPlan();};
+const rm=row.querySelector('button');rm.setAttribute('aria-label','Quitar '+x.n);
+rm.onclick=()=>{p.splice(i,1);save();drawPlan();};
+list.append(row);if(!done)sel.add(new Option(x.n,String(i+1)));
+});
+}
+}
+$('planAdd').onclick=()=>{const p=planData(),n=$('planName').value.trim();
+if(!p){alert('No se pudo leer la lista.');return}
+if(!n){$('planName').focus();return}
+if(p.length>=500){alert('La lista está llena.');return}
+p.push({n,done:false});$('planName').value='';save();drawPlan();$('planName').focus();
+};
+$('planName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('planAdd').click()}});
+const planSubmit=$('form').onsubmit;
+$('form').onsubmit=e=>{
+const p=planData(),v=+$('planLink').value,k=planKey($('nm').value),count=d.items.length;
+const matches=p?p.filter(x=>!x.done&&planKey(x.n)===k):[];
+const match=p&&(v?p[v-1]:matches.length===1?matches[0]:null);
+planSubmit(e);
+if(match&&!match.done&&d.items.length===count+1){match.done=true;save();drawPlan()}
+};
+const planRender=render;
+render=()=>{planRender();drawPlan()};
+drawPlan();
+planStyle.textContent+='#planLink,#memsel{display:block;width:100%;padding:12px;border:1px solid #bfcac6;border-radius:12px;background:#fff;color:#173d33;font:inherit;box-sizing:border-box}.plan-row input[type=checkbox]{width:20px;height:20px;accent-color:#205448}';
+planLinkBox.querySelector('p').textContent='Si el nombre es distinto o hay repetidos, elige el pendiente.';
 </script></body></html>
